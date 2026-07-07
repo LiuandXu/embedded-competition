@@ -117,7 +117,7 @@ static SemaphoreHandle_t s_result_mutex = NULL;
 /**
  * @brief 最近一次检测结果
  */
-static ped_detect_result_t s_last_result = {0};
+static ped_detect_result_t s_last_result = {};
 
 /**
  * @brief 模型是否已加载
@@ -512,7 +512,6 @@ static void detect_task_init(void)
  */
 static void detect_task(void *arg)
 {
-    camera_fb_t *fb = NULL;
     uint32_t frame_id = 0;
 
     ESP_LOGI(TAG, "Detect task started, loading model...");
@@ -551,6 +550,7 @@ static void detect_task(void *arg)
         }
 #else
         /* ---- 1. 从摄像头队列接收帧 ---- */
+        camera_fb_t *fb = NULL;
         esp_err_t ret = camera_app_receive_frame(&fb,
                                                  PED_DETECT_FRAME_TIMEOUT_MS);
 
