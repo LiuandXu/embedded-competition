@@ -22,6 +22,8 @@ if (NOT CONFIG_PEDESTRIAN_DETECT_MODEL_IN_SDCARD)
         set(models_dir ${COMPONENT_DIR}/models/s3)
     elseif (IDF_TARGET STREQUAL "esp32p4" OR IDF_TARGET STREQUAL "esp32s31")
         set(models_dir ${COMPONENT_DIR}/models/p4)
+    else()
+        set(models_dir ${COMPONENT_DIR}/models/s3)
     endif()
 
     file(MAKE_DIRECTORY ${BUILD_DIR}/espdl_models)
