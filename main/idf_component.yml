@@ -19,7 +19,7 @@ dependencies:
   lvgl/lvgl: ^9.3.0
   espressif/esp32-camera:
     version: "*"
-    override_path: "D:/esp_projects/classroom_pedestrian_detect/components/esp32-camera"
+    override_path: "../components/esp32-camera"
   espressif/pedestrian_detect:
     version: "*"
-    override_path: "D:/esp_projects/esp-dl/models/pedestrian_detect"
+    override_path: "../components/pedestrian_detect"
