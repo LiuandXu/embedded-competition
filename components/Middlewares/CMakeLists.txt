@@ -1,0 +1,38 @@
+idf_component_register(
+    SRCS
+        "TJC_SCREEN/tjc_screen.c"
+        "SHT30_APP/sht30_app.c"
+        "SHARED_UART1_BUS/shared_uart1_bus.c"
+        "IR_AIRCON/ir_aircon.c"
+        "LED_CTRL/led_ctrl.c"
+        "ASRPRO_VOICE/asrpro_voice.c"
+        "CAMERA_APP/camera_app.c"
+        "PEDESTRIAN_DETECT_APP/pedestrian_detect_app.cpp"
+        "IOT_APP/iot_app.c"
+        "POWER_SAVE_APP/power_save_app.c"
+
+    INCLUDE_DIRS
+        "."
+        "TJC_SCREEN"
+        "SHT30_APP"
+        "SHARED_UART1_BUS"
+        "IR_AIRCON"
+        "LED_CTRL"
+        "ASRPRO_VOICE"
+        "CAMERA_APP"
+        "PEDESTRIAN_DETECT_APP"
+        "IOT_APP"
+        "POWER_SAVE_APP"
+
+    REQUIRES
+        driver
+        freertos
+        esp_timer
+        esp_common
+        BSP
+        espressif__esp32-camera
+        espressif__pedestrian_detect
+        espressif__esp-dl
+        WIFI
+        CLOUD_MQTT
+)

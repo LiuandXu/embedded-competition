@@ -1,0 +1,110 @@
+# ============================================================
+# Smart Classroom - Pedestrian Detect + Camera Config
+# ============================================================
+
+# --- Pedestrian Detect Model ---
+CONFIG_FLASH_PEDESTRIAN_DETECT_PICO_S8_V1=y
+CONFIG_PEDESTRIAN_DETECT_MODEL_IN_FLASH_RODATA=y
+CONFIG_DEFAULT_PEDESTRIAN_DETECT_MODEL=0
+CONFIG_PEDESTRIAN_DETECT_MODEL_LOCATION=0
+
+# ============================================================
+# Camera
+# ============================================================
+
+# OV5640 support
+CONFIG_OV5640_SUPPORT=y
+
+# DMA overflow fix (2026-06-14 verified)
+# JPEG+PSRAM mode: 40KB ring buffer -> 40 nodes, eliminates DMA overflow
+CONFIG_CAMERA_JPEG_MODE_FRAME_SIZE_CUSTOM=y
+CONFIG_CAMERA_JPEG_MODE_FRAME_SIZE=40960
+
+# JPEG format
+CONFIG_JPEG_ENABLE=y
+
+# PSRAM DMA (required for N32R16V camera init)
+CONFIG_CAMERA_PSRAM_DMA=y
+CONFIG_CAMERA_DMA_BUFFER_SIZE_MAX=32768
+
+# SCCB uses Legacy I2C driver (ESP-IDF 5.x compatibility)
+CONFIG_SCCB_HARDWARE_I2C_DRIVER_LEGACY=y
+
+# ============================================================
+# ESP32-S3 Platform (N32R16V)
+# ============================================================
+
+# CPU: 240 MHz
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# Flash: 32 MB (Octal)
+CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y
+
+# ============================================================
+# PSRAM (N32R16V: 16MB Octal PSRAM)
+# ============================================================
+
+# Enable PSRAM
+CONFIG_SPIRAM=y
+
+# Octal mode 80MHz (N32R16V hardware spec)
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+
+# Allow malloc from PSRAM
+CONFIG_SPIRAM_USE_MALLOC=y
+
+# Internal allocation threshold: allocs above this size use PSRAM
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=32768
+
+# Allow BSS segment in PSRAM (saves internal DRAM)
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+
+# Allow FreeRTOS task stacks in PSRAM
+CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY=y
+
+# ============================================================
+# WiFi (Bemfa Cloud IoT)
+# ============================================================
+
+# WiFi STA mode
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
+CONFIG_ESP_WIFI_NVS_ENABLED=y
+
+# MQTT
+CONFIG_MQTT_PROTOCOL_311=y
+CONFIG_MQTT_TRANSPORT_SSL=n
+CONFIG_MQTT_BUFFER_SIZE=1024
+
+# WiFi + PSRAM stability
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+# NVS
+CONFIG_NVS_ENCRYPTION=n
+
+# ============================================================
+# ESP-DL / esp-nn
+# ============================================================
+
+# Enable ESP-NN optimizations (asm-level conv/pool/fc acceleration)
+CONFIG_ESP_NN=y
+
+# ============================================================
+# Notes (manual fixes already applied via override_path)
+# ============================================================
+#
+# 1. OV5640 PLL compensation:
+#    Module crystal = 24MHz, driver assumes xclk_freq_hz = 20MHz
+#    -> ov5640.c PLL multiplier 180->120 (VCO=1440MHz in spec)
+#    Fixed in: components/esp32-camera/sensors/ov5640.c (override_path)
+#
+# 2. PSRAM skip EOI check:
+#    OV5640 JPEG sometimes lacks 0xFFD9 (EOI marker)
+#    -> cam_hal.c PSRAM mode skips EOI check, returns frame directly
+#    -> sw_decode_jpeg() handles JPEG without EOI correctly
+#    Fixed in: components/esp32-camera/driver/cam_hal.c (override_path)
+#
+# 3. ESP-IDF version:
+#    classroom_pedestrian_detect: v5.3.1
+#    Intelligence_QianSai: v5.3.1 (originally v5.4.0, now unified)
+#    -> esp32-camera API is compatible across versions
