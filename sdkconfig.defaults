@@ -2,6 +2,10 @@
 # Smart Classroom - Pedestrian Detect + Camera Config
 # ============================================================
 
+# --- Partition Table (32MB Flash) ---
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions-32MiB.csv"
+
 # --- Pedestrian Detect Model ---
 CONFIG_FLASH_PEDESTRIAN_DETECT_PICO_S8_V1=y
 CONFIG_PEDESTRIAN_DETECT_MODEL_IN_FLASH_RODATA=y
