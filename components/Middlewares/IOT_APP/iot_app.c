@@ -39,18 +39,6 @@ static void iot_app_report(void)
     if (temperature < -40.0f || temperature > 125.0f) temperature = 0.0f;
     if (humidity < 0.0f || humidity > 100.0f) humidity = 0.0f;
 
-#ifdef PED_DETECT_TEST_MODE
-    /*
-     * 测试模式：空调档位按人数映射。
-     *   0人→OFF  2人(少人)→一档  3人(多人)→二档
-     */
-    const char *ac_level;
-    if (people_count >= 4)       ac_level = "L3";
-    else if (people_count >= 3)  ac_level = "L2";
-    else if (people_count >= 2)  ac_level = "L1";
-    else if (people_count >= 1)  ac_level = "L1";
-    else                         ac_level = "OFF";
-#else
     const char *ac_level = "OFF";
     ir_aircon_level_t level = ir_aircon_get_current_level();
     switch (level) {
@@ -60,7 +48,6 @@ static void iot_app_report(void)
         case IR_AIRCON_LEVEL_4:   ac_level = "L4";  break;
         default:                  ac_level = "OFF"; break;
     }
-#endif
 
     char msg[256];
     int len = snprintf(msg, sizeof(msg),

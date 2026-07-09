@@ -22,118 +22,6 @@
 static const char *TAG = "PED_DETECT";
 
 
-/* ========================== 测试桩 ========================== */
-
-#ifdef PED_DETECT_TEST_MODE
-
-/**
- * @brief 生成测试用假检测结果
- *
- * 每 PED_DETECT_TEST_CYCLE_S 秒切换场景（共 4 场景，80 秒一循环）。
- *
- * MANUAL 模式（语音控制中）：数据流冻结在当前场景不变。
- * AUTO 模式：正常循环，恢复时从冻结点继续，不跳变。
- */
-static std::list<dl::detect::result_t> generate_test_results(void)
-{
-    std::list<dl::detect::result_t> results;
-
-    static int64_t s_cycle_start_us = 0;
-    static int64_t s_frozen_elapsed_s = 0;
-    static bool s_was_manual = false;
-
-    if (s_cycle_start_us == 0)
-    {
-        s_cycle_start_us = esp_timer_get_time();
-    }
-
-    bool auto_mode = led_ctrl_get_auto_mode();
-    int64_t elapsed_s;
-
-    if (!auto_mode)
-    {
-        /* MANUAL 模式：冻结时间，场景不再循环 */
-        if (!s_was_manual)
-        {
-            s_frozen_elapsed_s = (esp_timer_get_time() - s_cycle_start_us) / 1000000;
-            s_was_manual = true;
-            ESP_LOGI(TAG, "test stub: FROZEN at elapsed=%llds (MANUAL mode)",
-                     (long long)s_frozen_elapsed_s);
-        }
-        elapsed_s = s_frozen_elapsed_s;
-    }
-    else
-    {
-        /* AUTO 模式：正常循环 */
-        if (s_was_manual)
-        {
-            /* 刚从 MANUAL 恢复：调整计时器，从冻结点继续，不跳变 */
-            s_cycle_start_us = esp_timer_get_time() - s_frozen_elapsed_s * 1000000;
-            s_was_manual = false;
-            ESP_LOGI(TAG, "test stub: RESUMED from frozen (AUTO mode)");
-        }
-        elapsed_s = (esp_timer_get_time() - s_cycle_start_us) / 1000000;
-    }
-
-    int cycle_s = (int)(elapsed_s % (PED_DETECT_TEST_CYCLE_S * 4));
-
-    if (cycle_s < PED_DETECT_TEST_CYCLE_S)
-    {
-        /* 场景 A: 3人分别在区域 1,2,3 */
-        dl::detect::result_t p1, p2, p3;
-
-        p1.category = 0; p1.score = 0.85f;
-        p1.box = {180, 40, 220, 100};   /* 右后 zone 1 */
-
-        p2.category = 0; p2.score = 0.80f;
-        p2.box = {40, 130, 100, 200};   /* 左前 zone 2 */
-
-        p3.category = 0; p3.score = 0.75f;
-        p3.box = {180, 140, 230, 210};  /* 右前 zone 3 */
-
-        results.push_back(p1);
-        results.push_back(p2);
-        results.push_back(p3);
-    }
-    else if (cycle_s < PED_DETECT_TEST_CYCLE_S * 2)
-    {
-        /* 场景 B: 2人都在区域 1 */
-        dl::detect::result_t p1, p2;
-
-        p1.category = 0; p1.score = 0.82f;
-        p1.box = {170, 30, 210, 90};    /* 右后 zone 1 */
-
-        p2.category = 0; p2.score = 0.78f;
-        p2.box = {200, 50, 240, 110};   /* 右后 zone 1 */
-
-        results.push_back(p1);
-        results.push_back(p2);
-    }
-    else if (cycle_s < PED_DETECT_TEST_CYCLE_S * 3)
-    {
-        /* 场景 C: 2人都在区域2（总人数不变=2，灯光换区验证） */
-        dl::detect::result_t p1, p2;
-
-        p1.category = 0; p1.score = 0.82f;
-        p1.box = {40, 140, 100, 200};   /* 左前 zone 2 */
-
-        p2.category = 0; p2.score = 0.78f;
-        p2.box = {90, 150, 150, 210};   /* 左前 zone 2 */
-
-        results.push_back(p1);
-        results.push_back(p2);
-    }
-    else
-    {
-        /* 场景 D: 无人 — 空列表 */
-    }
-
-    return results;
-}
-
-#endif /* PED_DETECT_TEST_MODE */
-
-
 /* ========================== 模块级状态 ========================== */
 
 /**
@@ -578,21 +466,6 @@ static void detect_task(void *arg)
 
     while (1)
     {
-#ifdef PED_DETECT_TEST_MODE
-        /*
-         * ======== 测试桩模式 ========
-         * 跳过摄像头+模型，用假数据每 250ms 生成一帧。
-         */
-        {
-            int64_t t_start = esp_timer_get_time();
-            std::list<dl::detect::result_t> results = generate_test_results();
-            int64_t t_end = esp_timer_get_time();
-            uint32_t inference_time_ms = (uint32_t)((t_end - t_start) / 1000);
-            frame_id++;
-            process_detection_results(results, inference_time_ms, frame_id);
-            vTaskDelay(pdMS_TO_TICKS(250));
-        }
-#else
         /* ---- 1. 从摄像头队列接收帧 ---- */
         camera_fb_t *fb = NULL;
         esp_err_t ret = camera_app_receive_frame(&fb,
@@ -692,7 +565,6 @@ static void detect_task(void *arg)
          */
         vTaskDelay(pdMS_TO_TICKS(
             PED_DETECT_INTERVAL_MS > 0 ? PED_DETECT_INTERVAL_MS : 10));
-#endif  /* PED_DETECT_TEST_MODE */
     }
 }
 
@@ -813,16 +685,6 @@ static void process_detection_results(
         s_consecutive_without = 0;
         s_consecutive_with++;
 
-#ifdef PED_DETECT_TEST_MODE
-        /*
-         * 测试模式：数据流场景切换时人数可能从 3→2（无人为 0），
-         * s_max_in_burst 的"只升不降"策略会导致 stable 卡在峰值。
-         * 测试数据是干净的，直接取当前帧人数即可。
-         */
-        s_max_in_burst = raw_people;
-        s_stable_people = raw_people;       /* 跳过时序滤波 */
-        s_consecutive_with = 0;             /* 复位，下一场景不继承 */
-#else
         if (raw_people > s_max_in_burst)
         {
             s_max_in_burst = raw_people;
@@ -832,7 +694,6 @@ static void process_detection_results(
         {
             s_stable_people = s_max_in_burst;
         }
-#endif
     }
     else
     {
@@ -840,15 +701,10 @@ static void process_detection_results(
         s_max_in_burst = 0;
         s_consecutive_without++;
 
-#ifdef PED_DETECT_TEST_MODE
-        s_stable_people = 0;                /* 跳过时序滤波 */
-        s_consecutive_without = 0;
-#else
         if (s_consecutive_without >= PED_DETECT_TEMPORAL_OFF_FRAMES)
         {
             s_stable_people = 0;
         }
-#endif
     }
 
     changed = (s_stable_people != prev_stable);
