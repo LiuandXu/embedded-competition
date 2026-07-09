@@ -67,7 +67,7 @@ static TaskHandle_t s_ir_aircon_task_handle = NULL;
  * 默认自动控制。
  */
 static volatile ir_aircon_control_mode_t s_control_mode =
-    IR_AIRCON_CTRL_MODE_VOICE;  /* 默认手动，语音 0x08 后切自动 */
+    IR_AIRCON_CTRL_MODE_AUTO;  /* 默认自动控制，语音命令后切手动，0x08 恢复自动 */
 
 /**
  * @brief 最近一次人数值

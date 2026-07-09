@@ -16,7 +16,7 @@ extern "C" {
  * 连续检测到 stable_people==0 超过此时长后，进入省电模式。
  * 默认 5 分钟（300 秒），可根据实际场景调整。
  */
-#define POWER_SAVE_NO_PERSON_TIMEOUT_S   999999  /* 测试模式禁用休眠，生产改回300 */
+#define POWER_SAVE_NO_PERSON_TIMEOUT_S   300  /* 无人5分钟后进入省电休眠 */
 
 /**
  * @brief 短唤醒间隔，秒

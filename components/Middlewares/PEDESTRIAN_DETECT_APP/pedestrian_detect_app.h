@@ -87,7 +87,7 @@ extern "C" {
  *
  * 生产环境注释掉此行即可恢复真实检测。
  */
-#define PED_DETECT_TEST_MODE
+// #define PED_DETECT_TEST_MODE  /* 生产环境：注释掉以启用真实摄像头检测 */
 
 /**
  * @brief 测试场景切换间隔，秒
