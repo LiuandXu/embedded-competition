@@ -132,6 +132,19 @@ esp_err_t tjc_screen_update_light(bool on);
 esp_err_t tjc_screen_update_people_count(int count);
 
 /**
+ * @brief 缓存四区域人数，收到串口屏 'A' 时推送到 page1 的 n0~n4
+ *
+ * @param zone_people[4]  {左后, 右后, 左前, 右前} 各区域人数
+ *
+ * @details
+ * 每帧仅更新模块级缓存，不发送 UART（不切页、不刷屏）。
+ * 用户切到 page1 查人界面时屏幕回传 0x09，本函数非阻塞检测，
+ * 收到后持锁一次性推送 n0.val=… n1.val=… n2.val=… n3.val=… n4.val=…
+ * 用户已在 page1，无需切换页面，无闪烁。
+ */
+esp_err_t tjc_screen_update_zone_people(const int zone_people[4]);
+
+/**
  * @brief 强制刷新 t2/t3 状态
  *
  * @details

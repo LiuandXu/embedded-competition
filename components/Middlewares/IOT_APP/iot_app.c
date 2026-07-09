@@ -13,60 +13,64 @@
 #include "sht30_app.h"
 #include "ir_aircon.h"
 #include "pedestrian_detect_app.h"
+#include "led_ctrl.h"
 
 static const char *TAG = "IOT_APP";
+
+/* 设备标识 */
+#define IOT_DEVICE_ID   "classroom_1"
 
 static TaskHandle_t s_iot_task_handle = NULL;
 
 
 /**
- * @brief 构造 JSON 并上报
+ * @brief 构造 JSON 并上报，每 5 秒一次。
+ *
+ * people_count / temperature / humidity / light_status / ac_level
  */
 static void iot_app_report(void)
 {
-    /*
-     * 检查 MQTT 连接状态。
-     * 如果未连接则跳过上报（MQTT 库会在后台自动重连）。
-     */
-    if (!cloud_mqtt_is_connected())
-    {
-        ESP_LOGW(TAG, "MQTT not connected, skip report");
-        return;
-    }
-
-    /* 采集各模块数据 */
     int people_count = pedestrian_detect_get_last_count();
+    int light_status = led_ctrl_get_light_status();
     float temperature = sht30_app_get_temperature();
-    float humidity = sht30_app_get_humidity();
-    ir_aircon_level_t ac_level = ir_aircon_get_current_level();
+    float humidity    = sht30_app_get_humidity();
 
+    if (people_count < 0) people_count = 0;
+    if (temperature < -40.0f || temperature > 125.0f) temperature = 0.0f;
+    if (humidity < 0.0f || humidity > 100.0f) humidity = 0.0f;
+
+#ifdef PED_DETECT_TEST_MODE
     /*
-     * AC 档位转可读字符串。
+     * 测试模式：空调档位按人数映射。
+     *   0人→OFF  2人(少人)→一档  3人(多人)→二档
      */
-    const char *ac_str = "OFF";
-    switch (ac_level)
-    {
-        case IR_AIRCON_LEVEL_1:   ac_str = "L1";  break;
-        case IR_AIRCON_LEVEL_2:   ac_str = "L2";  break;
-        case IR_AIRCON_LEVEL_3:   ac_str = "L3";  break;
-        case IR_AIRCON_LEVEL_4:   ac_str = "L4";  break;
-        case IR_AIRCON_LEVEL_OFF: ac_str = "OFF"; break;
-        default:                  break;
+    const char *ac_level;
+    if (people_count >= 4)       ac_level = "L3";
+    else if (people_count >= 3)  ac_level = "L2";
+    else if (people_count >= 2)  ac_level = "L1";
+    else if (people_count >= 1)  ac_level = "L1";
+    else                         ac_level = "OFF";
+#else
+    const char *ac_level = "OFF";
+    ir_aircon_level_t level = ir_aircon_get_current_level();
+    switch (level) {
+        case IR_AIRCON_LEVEL_1:   ac_level = "L1";  break;
+        case IR_AIRCON_LEVEL_2:   ac_level = "L2";  break;
+        case IR_AIRCON_LEVEL_3:   ac_level = "L3";  break;
+        case IR_AIRCON_LEVEL_4:   ac_level = "L4";  break;
+        default:                  ac_level = "OFF"; break;
     }
+#endif
 
-    /*
-     * 构造 JSON 消息。
-     *
-     * 格式示例：
-     * {"people":12,"temp":26.8,"humi":72.0,"ac":"L1"}
-     */
     char msg[256];
     int len = snprintf(msg, sizeof(msg),
-                       "{\"people\":%d,\"temp\":%.1f,\"humi\":%.1f,\"ac\":\"%s\"}",
-                       people_count >= 0 ? people_count : 0,
-                       temperature,
-                       humidity,
-                       ac_str);
+        "{\"deviceId\":\"%s\",\"people_count\":%d,\"temperature\":%.1f,\"humidity\":%.1f,\"light_status\":%d,\"ac_level\":\"%s\"}",
+        IOT_DEVICE_ID,
+        people_count,
+        temperature,
+        humidity,
+        light_status,
+        ac_level);
 
     if (len < 0 || len >= (int)sizeof(msg))
     {
@@ -74,13 +78,15 @@ static void iot_app_report(void)
         return;
     }
 
-    ESP_LOGI(TAG, "Report: %s", msg);
-
-    /* 发送到巴法云 */
     esp_err_t ret = cloud_mqtt_publish(msg);
     if (ret != ESP_OK)
     {
-        ESP_LOGW(TAG, "MQTT publish failed: %s", esp_err_to_name(ret));
+        ESP_LOGW(TAG, "publish failed (%s), will retry in %d ms",
+                 esp_err_to_name(ret), IOT_APP_REPORT_INTERVAL_MS);
+    }
+    else
+    {
+        ESP_LOGI(TAG, "Report: %s", msg);
     }
 }
 

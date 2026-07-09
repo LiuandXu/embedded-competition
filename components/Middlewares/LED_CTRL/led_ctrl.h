@@ -93,6 +93,13 @@ void led_ctrl_set_auto_mode(bool auto_mode);
 bool led_ctrl_get_auto_mode(void);
 
 /**
+ * @brief 获取灯光总体状态
+ *
+ * @return 0 = 全关，1 = 至少一盏亮
+ */
+int led_ctrl_get_light_status(void);
+
+/**
  * @brief 按区域人数更新 LED 状态
  *
  * @param zone_people 四区域人数数组 {左后, 右后, 左前, 右前}

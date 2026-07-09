@@ -10,6 +10,7 @@
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 
+#include "driver/uart.h"
 #include "uart.h"
 
 static const char *TAG = "TJC_SCREEN";
@@ -393,6 +394,115 @@ esp_err_t tjc_screen_update_people_count(int count)
     return tjc_screen_set_text(TJC_SCREEN_PEOPLE_OBJ, text);
 }
 
+
+/* ---- 区域人数缓存（模块级，跨帧持久）---- */
+static int  s_zone_cache[4] = {0, 0, 0, 0};
+static int  s_total_cache   = 0;
+static bool s_cache_valid   = false;   /* 是否已有有效缓存数据 */
+
+
+esp_err_t tjc_screen_update_zone_people(const int zone_people[4])
+{
+    if (zone_people == NULL)
+    {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (!s_tjc_screen_inited)
+    {
+        /* 屏幕未就绪，只更新缓存 */
+        for (int i = 0; i < 4; i++) s_zone_cache[i] = zone_people[i];
+        s_total_cache = zone_people[0] + zone_people[1] +
+                        zone_people[2] + zone_people[3];
+        s_cache_valid = true;
+        return ESP_OK;
+    }
+
+    /* ---- 1. 更新模块级缓存 ---- */
+    int total = zone_people[0] + zone_people[1] + zone_people[2] + zone_people[3];
+
+    for (int i = 0; i < 4; i++) s_zone_cache[i] = zone_people[i];
+    s_total_cache = total;
+    s_cache_valid = true;
+
+    /* ---- 2. 非阻塞检测串口屏回传 0x09（用户切到查人界面 page1）---- */
+    uint8_t rx_buf[8];
+    int rx_len = uart_read_bytes(TJC_SCREEN_UART_NUM, rx_buf, sizeof(rx_buf),
+                                 pdMS_TO_TICKS(5));
+
+    bool page1_active = false;
+    if (rx_len > 0)
+    {
+        for (int i = 0; i < rx_len; i++)
+        {
+            if (rx_buf[i] == 0x09)
+            {
+                page1_active = true;
+                break;
+            }
+        }
+
+        if (page1_active)
+        {
+            ESP_LOGI(TAG, "page1 activated (recv 0x09), pushing cache");
+        }
+        else
+        {
+            ESP_LOGI(TAG, "UART RX %d bytes (no 0x09): %02X %02X %02X %02X ...",
+                     rx_len,
+                     rx_buf[0],
+                     rx_len > 1 ? rx_buf[1] : 0,
+                     rx_len > 2 ? rx_buf[2] : 0,
+                     rx_len > 3 ? rx_buf[3] : 0);
+        }
+    }
+
+    if (!page1_active)
+    {
+        return ESP_OK;
+    }
+
+    uart_user_flush_input(TJC_SCREEN_UART_NUM);
+
+    /* ---- 3. 收到 'A'：持锁一次性推送全部 n0~n4 ---- */
+    if (xSemaphoreTake(s_tjc_mutex, pdMS_TO_TICKS(500)) != pdTRUE)
+    {
+        ESP_LOGW(TAG, "take mutex timeout for zone push");
+        return ESP_ERR_TIMEOUT;
+    }
+
+    /*
+     * 用户已处于 page1，直接用控件名发送，无需切页。
+     */
+    for (int i = 0; i < 4; i++)
+    {
+        char cmd[32];
+        snprintf(cmd, sizeof(cmd), "n%d.val=%d", i, s_zone_cache[i]);
+
+        uart_user_send_string(TJC_SCREEN_UART_NUM, cmd);
+        uart_user_send_data(TJC_SCREEN_UART_NUM, s_tjc_cmd_end, sizeof(s_tjc_cmd_end));
+        uart_user_wait_tx_done(TJC_SCREEN_UART_NUM, 50);
+    }
+
+    {
+        char cmd[32];
+        snprintf(cmd, sizeof(cmd), "n4.val=%d", s_total_cache);
+
+        uart_user_send_string(TJC_SCREEN_UART_NUM, cmd);
+        uart_user_send_data(TJC_SCREEN_UART_NUM, s_tjc_cmd_end, sizeof(s_tjc_cmd_end));
+        uart_user_wait_tx_done(TJC_SCREEN_UART_NUM, 50);
+    }
+
+    xSemaphoreGive(s_tjc_mutex);
+
+    ESP_LOGI(TAG, "zone push done: [%d,%d,%d,%d] total=%d",
+             s_zone_cache[0], s_zone_cache[1], s_zone_cache[2], s_zone_cache[3],
+             s_total_cache);
+
+    vTaskDelay(pdMS_TO_TICKS(20));
+
+    return ESP_OK;
+}
 
 esp_err_t tjc_screen_refresh_status(void)
 {

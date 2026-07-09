@@ -10,35 +10,32 @@ dependencies:
       type: service
     version: 1.1.1
   espressif/dl_fft:
-    component_hash: ced3cf28cc70452b7859c06f4e5059215167254a2047e34c893d6f501ccd6ea2
+    component_hash: 2f319e72f3ab6f673c83849d6a14b68c21165d4dce24e12af7c13714ba35a6e0
     dependencies:
     - name: idf
       require: private
       version: '>=5.0'
     source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 0.5.0
+  espressif/esp-dl:
+    component_hash: d6f5f960bc1e6af82cd9b064bdf674b78128d003168043d08137f5be2bb22014
+    dependencies:
+    - name: espressif/dl_fft
+      registry_url: https://components.espressif.com
+      require: private
+      version: '>=0.4.0'
+    - name: espressif/esp_new_jpeg
+      registry_url: https://components.espressif.com
+      require: private
+      version: ^1
+    - name: idf
+      require: private
+      version: '*'
+    source:
       registry_url: https://components.espressif.com/
       type: service
-    version: 0.4.0
-  espressif/esp-dl:
-    dependencies:
-    - matches:
-      - if: target in ["esp32", "esp32c2", "esp32c3", "esp32c6", "esp32p4", "esp32s2",
-          "esp32s3"]
-        version: '>=5.3'
-      - if: target == esp32c5
-        version: '>=5.5'
-      - if: target == esp32s31
-        version: '>=6.0'
-      name: idf
-    - name: espressif/esp_new_jpeg
-      version: ^1
-    - name: espressif/dl_fft
-      version: '>=0.3.1'
-    - name: espressif/esp-dsp
-      version: ==1.8.0
-    source:
-      path: D:\esp_projects\esp-dl\esp-dl
-      type: local
     targets:
     - esp32
     - esp32c2
@@ -49,17 +46,7 @@ dependencies:
     - esp32s2
     - esp32s3
     - esp32s31
-    version: 3.3.5
-  espressif/esp-dsp:
-    component_hash: 12e44db246517a627bc0fe2b255b8335410c0215c98bfba2df5a8e3edea839ef
-    dependencies:
-    - name: idf
-      require: private
-      version: '>=4.2'
-    source:
-      registry_url: https://components.espressif.com/
-      type: service
-    version: 1.8.0
+    version: 3.3.7
   espressif/esp-nn:
     component_hash: e98a7dd3dfde460b1b4ca982e2ebae0b4831719a8e4659d19c145943deaf682b
     dependencies:
@@ -78,7 +65,7 @@ dependencies:
       public: true
       version: ^1.3.1
     source:
-      path: D:\esp_projects\classroom_pedestrian_detect\components\esp32-camera
+      path: C:\Users\Tang\Desktop\Intelligence_QianSai\components\esp32-camera
       type: local
     version: '*'
   espressif/esp_jpeg:
@@ -95,7 +82,7 @@ dependencies:
     component_hash: e1e7e6991193c41ed6c9fc386702aa7821433319e7aa9c3147cd3236310cd69c
     dependencies: []
     source:
-      registry_url: https://components.espressif.com/
+      registry_url: https://components.espressif.com
       type: service
     targets:
     - esp32
@@ -113,10 +100,9 @@ dependencies:
   espressif/pedestrian_detect:
     dependencies:
     - name: espressif/esp-dl
-      override_path: ../../esp-dl
       version: ~3.3.0
     source:
-      path: D:\esp_projects\esp-dl\models\pedestrian_detect
+      path: C:\Users\Tang\Desktop\Intelligence_QianSai\components\pedestrian_detect
       type: local
     version: 0.3.2
   idf:
@@ -132,11 +118,13 @@ dependencies:
     version: 9.5.0
 direct_dependencies:
 - atanisoft/esp_lcd_ili9488
+- espressif/esp-dl
 - espressif/esp-nn
 - espressif/esp32-camera
+- espressif/esp_jpeg
 - espressif/pedestrian_detect
 - idf
 - lvgl/lvgl
-manifest_hash: 26b33f4dd8b4891795c53e9b020365529f941d3c2575e240dc077e38c3baa3c0
+manifest_hash: ca89b2e7ae3a26e48aceebb086ad40146b807718c3e3fcc80d8e5d82004f1faa
 target: esp32s3
 version: 2.0.0

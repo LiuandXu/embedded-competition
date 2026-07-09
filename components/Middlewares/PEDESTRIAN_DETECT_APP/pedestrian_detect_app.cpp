@@ -29,23 +29,53 @@ static const char *TAG = "PED_DETECT";
 /**
  * @brief 生成测试用假检测结果
  *
- * 每 PED_DETECT_TEST_CYCLE_S 秒切换场景：
- *   0~20s : 3人(zone 1,2,3)
- *   20~40s: 2人(都在 zone 1)
- *   40~60s: 无人
+ * 每 PED_DETECT_TEST_CYCLE_S 秒切换场景（共 4 场景，80 秒一循环）。
+ *
+ * MANUAL 模式（语音控制中）：数据流冻结在当前场景不变。
+ * AUTO 模式：正常循环，恢复时从冻结点继续，不跳变。
  */
 static std::list<dl::detect::result_t> generate_test_results(void)
 {
     std::list<dl::detect::result_t> results;
 
     static int64_t s_cycle_start_us = 0;
+    static int64_t s_frozen_elapsed_s = 0;
+    static bool s_was_manual = false;
+
     if (s_cycle_start_us == 0)
     {
         s_cycle_start_us = esp_timer_get_time();
     }
 
-    int64_t elapsed_s = (esp_timer_get_time() - s_cycle_start_us) / 1000000;
-    int cycle_s = (int)(elapsed_s % (PED_DETECT_TEST_CYCLE_S * 3));
+    bool auto_mode = led_ctrl_get_auto_mode();
+    int64_t elapsed_s;
+
+    if (!auto_mode)
+    {
+        /* MANUAL 模式：冻结时间，场景不再循环 */
+        if (!s_was_manual)
+        {
+            s_frozen_elapsed_s = (esp_timer_get_time() - s_cycle_start_us) / 1000000;
+            s_was_manual = true;
+            ESP_LOGI(TAG, "test stub: FROZEN at elapsed=%llds (MANUAL mode)",
+                     (long long)s_frozen_elapsed_s);
+        }
+        elapsed_s = s_frozen_elapsed_s;
+    }
+    else
+    {
+        /* AUTO 模式：正常循环 */
+        if (s_was_manual)
+        {
+            /* 刚从 MANUAL 恢复：调整计时器，从冻结点继续，不跳变 */
+            s_cycle_start_us = esp_timer_get_time() - s_frozen_elapsed_s * 1000000;
+            s_was_manual = false;
+            ESP_LOGI(TAG, "test stub: RESUMED from frozen (AUTO mode)");
+        }
+        elapsed_s = (esp_timer_get_time() - s_cycle_start_us) / 1000000;
+    }
+
+    int cycle_s = (int)(elapsed_s % (PED_DETECT_TEST_CYCLE_S * 4));
 
     if (cycle_s < PED_DETECT_TEST_CYCLE_S)
     {
@@ -79,9 +109,23 @@ static std::list<dl::detect::result_t> generate_test_results(void)
         results.push_back(p1);
         results.push_back(p2);
     }
+    else if (cycle_s < PED_DETECT_TEST_CYCLE_S * 3)
+    {
+        /* 场景 C: 2人都在区域2（总人数不变=2，灯光换区验证） */
+        dl::detect::result_t p1, p2;
+
+        p1.category = 0; p1.score = 0.82f;
+        p1.box = {40, 140, 100, 200};   /* 左前 zone 2 */
+
+        p2.category = 0; p2.score = 0.78f;
+        p2.box = {90, 150, 150, 210};   /* 左前 zone 2 */
+
+        results.push_back(p1);
+        results.push_back(p2);
+    }
     else
     {
-        /* 场景 C: 无人 — 空列表 */
+        /* 场景 D: 无人 — 空列表 */
     }
 
     return results;
@@ -766,10 +810,19 @@ static void process_detection_results(
 
     if (raw_people > 0)
     {
-        /* 有人帧：清零"无人"计数，累加"有人"计数 */
         s_consecutive_without = 0;
         s_consecutive_with++;
 
+#ifdef PED_DETECT_TEST_MODE
+        /*
+         * 测试模式：数据流场景切换时人数可能从 3→2（无人为 0），
+         * s_max_in_burst 的"只升不降"策略会导致 stable 卡在峰值。
+         * 测试数据是干净的，直接取当前帧人数即可。
+         */
+        s_max_in_burst = raw_people;
+        s_stable_people = raw_people;       /* 跳过时序滤波 */
+        s_consecutive_with = 0;             /* 复位，下一场景不继承 */
+#else
         if (raw_people > s_max_in_burst)
         {
             s_max_in_burst = raw_people;
@@ -779,18 +832,23 @@ static void process_detection_results(
         {
             s_stable_people = s_max_in_burst;
         }
+#endif
     }
     else
     {
-        /* 无人帧：清零"有人"计数和脉冲峰值，累加"无人"计数 */
         s_consecutive_with = 0;
         s_max_in_burst = 0;
         s_consecutive_without++;
 
+#ifdef PED_DETECT_TEST_MODE
+        s_stable_people = 0;                /* 跳过时序滤波 */
+        s_consecutive_without = 0;
+#else
         if (s_consecutive_without >= PED_DETECT_TEMPORAL_OFF_FRAMES)
         {
             s_stable_people = 0;
         }
+#endif
     }
 
     changed = (s_stable_people != prev_stable);
@@ -904,15 +962,6 @@ static void process_detection_results(
         }
 
         /*
-         * 分区灯光自动控制。
-         *
-         * 当灯光处于 AUTO 模式时，按各区域是否有人独立开关 LED。
-         * 若为 MANUAL 模式（语音触发），led_ctrl_update_by_zones
-         * 内部不做任何操作。(Bug 2 修复)
-         */
-        led_ctrl_update_by_zones(s_stable_zone_people);
-
-        /*
          * 更新串口屏人数显示。
          */
         esp_err_t screen_ret = tjc_screen_update_people_count(s_stable_people);
@@ -924,4 +973,26 @@ static void process_detection_results(
                      esp_err_to_name(screen_ret));
         }
     }
+
+    /*
+     * 分区灯光自动控制 — 每帧都调用（不依赖 changed 标志）。
+     *
+     * 为什么不能放在 if (changed) 内：
+     * changed 只看 s_stable_people（总人数）是否变化。
+     * 但人在区域内移动时（如从 Zone 0 走到 Zone 2），总人数不变，
+     * changed=false，灯光不会跟随人移动。
+     *
+     * 因此改为每帧用当前帧的 zone_raw 调用 LED 更新。
+     * led_ctrl_update_by_zones 内部有 s_led_state 状态跟踪，
+     * 仅在 LED GPIO 状态实际需要变化时才写引脚，不会产生无效操作。
+     * MANUAL 模式下函数直接返回 ESP_OK，语音控制优先级不受影响。
+     */
+    led_ctrl_update_by_zones(zone_raw);
+
+    /*
+     * 更新串口屏 page1 四区域人数 n0~n3，每帧调用。
+     * tjc_screen_update_zone_people 内部有 s_last_zone 缓存，
+     * 仅值变化时才会通过 UART 发送命令，不会重复写入。
+     */
+    tjc_screen_update_zone_people(zone_raw);
 }

@@ -67,7 +67,7 @@ static void led_ctrl_refresh_screen(void)
  * 任一语音命令（含空调 0x01-0x05 和灯光 0x06-0x07）触发后进入手动模式。
  * 省电休眠→唤醒→检测到人 后恢复自动模式。
  */
-static bool s_led_auto_mode = false;  /* 默认手动，语音 0x08 后切自动 */
+static bool s_led_auto_mode = true;   /* 默认自动，语音命令后切手动，0x08 恢复自动 */
 
 static bool s_led_ctrl_inited = false;
 
@@ -265,6 +265,18 @@ void led_ctrl_set_auto_mode(bool auto_mode)
 bool led_ctrl_get_auto_mode(void)
 {
     return s_led_auto_mode;
+}
+
+int led_ctrl_get_light_status(void)
+{
+    for (int i = 0; i < LED_CTRL_ID_MAX; i++)
+    {
+        if (s_led_state[i])
+        {
+            return 1;   /* 至少一盏亮 */
+        }
+    }
+    return 0;   /* 全关 */
 }
 
 esp_err_t led_ctrl_update_by_zones(const int zone_people[4])
